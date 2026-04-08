@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Timer Móvil Audio Pro</title>
+    <style>
+        body { font-family: sans-serif; background: #111; color: #fff; text-align: center; margin: 0; display: flex; align-items: center; justify-content: center; height: 100vh; }
+        .box { background: #222; padding: 25px; border-radius: 25px; width: 85%; max-width: 350px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .display { font-size: 6rem; color: #0f8; font-weight: bold; margin: 10px 0; font-variant-numeric: tabular-nums; }
+        .input-row { display: flex; justify-content: space-between; align-items: center; background: #333; padding: 12px; border-radius: 12px; margin: 10px 0; }
+        input { width: 60px; background: #444; color: #fff; border: none; padding: 8px; border-radius: 5px; text-align: center; font-size: 1rem; }
+        button { width: 100%; padding: 18px; margin-top: 10px; border-radius: 15px; border: none; font-weight: bold; font-size: 1rem; cursor: pointer; text-transform: uppercase; }
+        #btnStart { background: #0f8; color: #000; }
+        #btnReset { background: #3498db; color: #fff; display: none; }
+        #btnStop { background: #f44; color: #fff; display: none; }
+        #timeLeft { font-size: 0.9rem; color: #888; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <div id="status" style="font-size: 0.7rem; letter-spacing: 2px;">SISTEMA LISTO</div>
+    <div class="display" id="clock">0</div>
+    
+    <div id="setup">
+        <div class="input-row">
+            <span>Ciclo (Seg):</span>
+            <input type="number" id="seg" value="10" pattern="\d*">
+        </div>
+        <div class="input-row">
+            <span>Total (Min):</span>
+            <input type="number" id="tot" value="5" pattern="\d*">
+        </div>
+    </div>
+
+    <button id="btnStart">INICIAR SESIÓN</button>
+    <button id="btnReset">REINICIAR CICLO</button>
+    <button id="btnStop">DETENER</button>
+    
+    <div id="timeLeft">Configura y pulsa empezar</div>
+</div>
+
+<script>
+    let mainTimer, cycleTimer;
+    let totalSecs, currentCycleSecs, cycleDuration;
+    let audioCtx = null;
+
+    // Función optimizada para despertar el audio en móviles
+    function triggerSound() {
+        try {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = 'square'; // El sonido 'square' es mucho más fuerte en móviles
+            osc.frequency.setValueAtTime(1000, audioCtx.currentTime); 
+            
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.2);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.2);
+
+            // Vibración para reforzar el aviso (solo Android)
+            if (navigator.vibrate) navigator.vibrate(150);
+            
+        } catch (e) {
+            console.log("Error de audio:", e);
+        }
+    }
+
+    document.getElementById('btnStart').onclick = function() {
+        // Obligatorio para Safari/Chrome: Iniciar audio tras clic
+        triggerSound(); 
+
+        cycleDuration = parseInt(document.getElementById('seg').value);
+        totalSecs = parseInt(document.getElementById('tot').value) * 60;
+
+        if (!cycleDuration || !totalSecs) return;
+
+        this.style.display = 'none';
+        document.getElementById('setup').style.display = 'none';
+        document.getElementById('btnReset').style.display = 'block';
+        document.getElementById('btnStop').style.display = 'block';
+        document.getElementById('status').textContent = "SESIÓN EN CURSO";
+
+        runTimers();
+    };
+
+    function runTimers() {
+        // Tiempo total
+        mainTimer = setInterval(() => {
+            totalSecs--;
+            let m = Math.floor(totalSecs / 60);
+            let s = totalSecs % 60;
+            document.getElementById('timeLeft').textContent = `Restante: ${m}:${s < 10 ? '0'+s : s}`;
+            if (totalSecs <= 0) stopAll("FINALIZADO");
+        }, 1000);
+
+        // Ciclos
+        startCycleLogic();
+    }
+
+    function startCycleLogic() {
+        currentCycleSecs = cycleDuration;
+        document.getElementById('clock').textContent = currentCycleSecs;
+
+        cycleTimer = setInterval(() => {
+            currentCycleSecs--;
+            document.getElementById('clock').textContent = currentCycleSecs;
+
+            if (currentCycleSecs <= 0) {
+                clearInterval(cycleTimer);
+                if (totalSecs > 0) {
+                    triggerSound();
+                    startCycleLogic();
+                }
+            }
+        }, 1000);
+    }
+
+    document.getElementById('btnReset').onclick = function() {
+        clearInterval(cycleTimer);
+        triggerSound();
+        startCycleLogic();
+    };
+
+    document.getElementById('btnStop').onclick = () => stopAll("DETENIDO");
+
+    function stopAll(msg) {
+        clearInterval(mainTimer);
+        clearInterval(cycleTimer);
+        document.getElementById('btnStart').style.display = 'block';
+        document.getElementById('setup').style.display = 'block';
+        document.getElementById('btnReset').style.display = 'none';
+        document.getElementById('btnStop').style.display = 'none';
+        document.getElementById('status').textContent = msg;
+        document.getElementById('clock').textContent = "0";
+    }
+</script>
+
+</body>
+</html>
